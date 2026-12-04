@@ -49,18 +49,18 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: 'go.mod'
-          check-latest: true
+          check-latest: false
           cache: true
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: latest
+          version: 11.22.0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24.11.1'
           cache: 'pnpm'
           cache-dependency-path: './frontend/pnpm-lock.yaml'
 
@@ -84,7 +84,7 @@ jobs:
           echo "C:\Program Files (x86)\NSIS\Bin" | Out-File -FilePath $env:GITHUB_PATH -Append
 
       - name: Install Wails v3 CLI
-        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-alpha.94
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
       # === 构建（所有平台统一使用根 Taskfile 的 build:prod）===
       - name: Build
@@ -93,6 +93,17 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           echo "Building version: $VERSION"
           task build:prod APP_VERSION=$VERSION
+          task build:server APP_VERSION=$VERSION
+
+      - name: Package standalone Web server
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            tar -czf "bin/myapp2-${VERSION}-web-windows-${{ matrix.build.arch }}.tar.gz" -C bin myapp2-server.exe
+          else
+            tar -czf "bin/myapp2-${VERSION}-web-${RUNNER_OS}-${{ runner.arch }}.tar.gz" -C bin myapp2-server
+          fi
 
       # === 打包（各平台不同）===
       - name: Package (Windows) - NSIS Installer
@@ -143,6 +154,7 @@ jobs:
             bin/*.deb
             bin/*.rpm
             bin/*.AppImage
+            bin/*-web-*.tar.gz
           if-no-files-found: warn
 
   # === GitHub Release（将各平台产物一并发布）===

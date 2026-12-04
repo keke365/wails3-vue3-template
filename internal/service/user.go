@@ -111,18 +111,26 @@ func (s *UserService) GetAllUsers(ctx context.Context) ([]*domain.User, error) {
 	return s.repo.GetAll(ctx)
 }
 
-// ExportToJSON 将用户数据导出至指定路径
-func (s *UserService) ExportToJSON(ctx context.Context, path string) error {
+// ExportJSON is shared by native file export and browser downloads.
+func (s *UserService) ExportJSON(ctx context.Context) ([]byte, error) {
 	users, err := s.repo.GetAll(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	data, err := json.MarshalIndent(users, "", "  ")
 	if err != nil {
-		return domain.ErrInternal("JSON 序列化失败", err)
+		return nil, domain.ErrInternal("JSON 序列化失败", err)
 	}
+	return data, nil
+}
 
+// ExportToJSON 将用户数据导出至指定路径。
+func (s *UserService) ExportToJSON(ctx context.Context, path string) error {
+	data, err := s.ExportJSON(ctx)
+	if err != nil {
+		return err
+	}
 	if err := os.WriteFile(path, data, 0644); err != nil {
 		return domain.ErrInternal("写入文件失败", err)
 	}

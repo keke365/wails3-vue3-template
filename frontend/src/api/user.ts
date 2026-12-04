@@ -1,6 +1,7 @@
 import { UserBinding } from '#/myapp2/internal/binding'
 import type { User, UserListResult } from '#/myapp2/internal/domain'
 import { handleResult } from './base'
+import { isDesktop } from '@/environment'
 
 export type { User, UserListResult }
 
@@ -44,6 +45,19 @@ export async function deleteUser(id: number): Promise<void> {
 
 /** 导出所有用户 */
 export async function exportUsers(): Promise<void> {
+  if (!isDesktop) {
+    const response = await fetch('/api/exports/users')
+    if (!response.ok) throw new Error(`Export failed: ${response.status}`)
+    const url = URL.createObjectURL(await response.blob())
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'users_export.json'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    return
+  }
   const res = await UserBinding.Export()
   handleResult<void>(res)
 }

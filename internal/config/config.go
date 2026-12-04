@@ -3,10 +3,10 @@ package config
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/spf13/viper"
 	"myapp2/internal/domain"
+	"myapp2/internal/storage"
 )
 
 // AppConfig 代表应用的全部 YAML 配置项（结构化映射）
@@ -75,27 +75,20 @@ window:
 
 // Cfg 全局配置单例（初始化后可在任何地方通过 config.Cfg 访问）
 var (
-	Cfg AppConfig
-	log domain.Logger
+	Cfg        AppConfig
+	log        domain.Logger
+	configRoot string
 )
 
 // InitConfig 初始化配置中心
-// 1. 定位配置文件存放目录（AppData/appName/）
+// 1. 使用启动时选定的数据目录
 // 2. 若不存在则自动生成带注释的默认 YAML
 // 3. 反序列化进 Cfg 结构体
-func InitConfig(logger domain.Logger, appName string) error {
+func InitConfig(logger domain.Logger, paths storage.Paths) error {
 	log = logger
-	configDir, err := os.UserConfigDir()
-	if err != nil {
-		configDir = "."
-	}
-
-	appConfigDir := filepath.Join(configDir, appName)
-	if err := os.MkdirAll(appConfigDir, 0755); err != nil {
-		return fmt.Errorf("创建配置目录失败: %w", err)
-	}
-
-	configFilePath := filepath.Join(appConfigDir, "config.yaml")
+	configRoot = paths.Root
+	configFilePath := paths.ConfigFile
+	viper.Reset()
 
 	// 首次启动：自动生成默认配置文件
 	if _, err := os.Stat(configFilePath); os.IsNotExist(err) {
@@ -188,10 +181,6 @@ func UpdateWindowMaximizedState(isMaximized bool) {
 }
 
 // GetConfigDir 返回配置文件所在目录（供其他模块定位同级文件）
-func GetConfigDir(appName string) string {
-	configDir, err := os.UserConfigDir()
-	if err != nil {
-		return "."
-	}
-	return filepath.Join(configDir, appName)
+func GetConfigDir() string {
+	return configRoot
 }

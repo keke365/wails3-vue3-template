@@ -51,11 +51,16 @@ dev_mode:
       - "*.ts" # The frontend directory will be excluded entirely by the setting above.
     git_ignore: true
   executes:
-    - cmd: wails3 build DEV=true
+    - cmd: go run github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0 build DEV=true
+      env: &go_environment
+        GOROOT: ''
+        GOTOOLCHAIN: go1.27.4
       type: blocking
-    - cmd: wails3 task common:dev:frontend
+    - cmd: go run github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0 task common:dev:frontend
+      env: *go_environment
       type: background
-    - cmd: wails3 task run
+    - cmd: go run github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0 task run
+      env: *go_environment
       type: primary
 
 # File Associations

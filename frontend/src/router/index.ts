@@ -4,6 +4,7 @@ import HomeView from '@/views/HomeView.vue'
 import UserManageView from '@/views/UserManageView.vue'
 import SettingsView from '@/views/SettingsView.vue'
 import AboutView from '@/views/AboutView.vue'
+import { isDesktop } from '@/environment'
 import {
   HomeIcon,
   AppIcon,
@@ -36,7 +37,7 @@ const router = createRouter({
           path: 'demo',
           name: 'demo',
           component: () => import('@/views/demo/DemoView.vue'),
-          meta: { title: 'menu.demo', icon: AppIcon, showInMenu: true, menuSection: 'top' },
+          meta: { title: 'menu.demo', icon: AppIcon, showInMenu: true, menuSection: 'top', desktopOnly: true },
           children: [
             {
               path: '',
@@ -99,7 +100,7 @@ const router = createRouter({
               path: 'notifications',
               name: 'settings-notifications',
               component: () => import('@/views/settings/NotificationsView.vue'),
-              meta: { title: 'settings.notifications', showInMenu: true },
+              meta: { title: 'settings.notifications', showInMenu: true, desktopOnly: true },
             },
           ],
         },
@@ -119,6 +120,7 @@ const router = createRouter({
     // 独立窗口路由（不含侧边栏，供 WindowManager 使用）
     {
       path: '/standalone/settings',
+      meta: { desktopOnly: true },
       component: SettingsView,
       children: [
         {
@@ -139,10 +141,15 @@ const router = createRouter({
     },
     {
       path: '/standalone/about',
+      meta: { desktopOnly: true },
       name: 'standalone-about',
       component: AboutView,
     },
   ],
+})
+
+router.beforeEach((to) => {
+  if (!isDesktop && to.matched.some((route) => route.meta.desktopOnly)) return '/users'
 })
 
 export default router

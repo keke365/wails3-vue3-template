@@ -12,14 +12,15 @@ tasks:
     dir: frontend
     sources:
       - package.json
-      - package-lock.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
     generates:
       - node_modules
     preconditions:
-      - sh: npm version
-        msg: "Looks like npm isn't installed. Npm is part of the Node installer: https://nodejs.org/en/download/"
+      - sh: corepack pnpm --version
+        msg: "Corepack is required; install it with npm install --global corepack."
     cmds:
-      - pnpm install
+      - corepack pnpm install --frozen-lockfile
 
   build:frontend:
     label: build:frontend (DEV={{.DEV}})
@@ -95,7 +96,7 @@ tasks:
     generates:
       - frontend/bindings/**/*
     cmds:
-      - wails3 generate bindings -f '{{.BUILD_FLAGS}}' -clean=true --ts
+      - go run github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0 generate bindings -f '{{.BUILD_FLAGS}}' -clean=true --ts
 
   generate:icons:
     summary: Generates Windows `.ico` and Mac `.icns` from an image; on macOS, `-iconcomposerinput appicon.icon -macassetdir darwin` also produces `Assets.car` from a `.icon` file (skipped on other platforms).
@@ -107,7 +108,7 @@ tasks:
       - "darwin/icons.icns"
       - "windows/icon.ico"
     cmds:
-      - wails3 generate icons -input appicon.png -macfilename darwin/icons.icns -windowsfilename windows/icon.ico -iconcomposerinput appicon.icon -macassetdir darwin
+      - go run github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0 generate icons -input appicon.png -macfilename darwin/icons.icns -windowsfilename windows/icon.ico -iconcomposerinput appicon.icon -macassetdir darwin
 
   dev:frontend:
     summary: Runs the frontend in development mode
@@ -121,7 +122,7 @@ tasks:
     summary: Updates the build assets
     dir: build
     cmds:
-      - wails3 update build-assets -name "{{.APP_NAME}}" -binaryname "{{.APP_NAME}}" -config config.yml -dir .
+      - go run github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0 update build-assets -name "{{.APP_NAME}}" -binaryname "{{.APP_NAME}}" -config config.yml -dir .
 
   build:server:
     summary: Builds the application in server mode (no GUI, HTTP server only)
@@ -132,17 +133,25 @@ tasks:
     deps:
       - task: build:frontend
         vars:
-          BUILD_FLAGS:
-            ref: .BUILD_FLAGS
+          DEV: '{{.DEV | default "false"}}'
+          # Generate the complete desktop binding set for the shared frontend.
+          BUILD_FLAGS: ''
     cmds:
-      - go build -tags server {{.BUILD_FLAGS}} -o {{.BIN_DIR}}/{{.APP_NAME}}-server{{exeExt}}
+      - task: compile:server
+        vars:
+          DEV: '{{.DEV | default "false"}}'
+
+  compile:server:
+    internal: true
+    cmds:
+      - go build {{.SERVER_FLAGS}} -o {{.BIN_DIR}}/{{.APP_NAME}}-server{{exeExt}} .
     vars:
-      BUILD_FLAGS: "{{.BUILD_FLAGS}}"
+      SERVER_FLAGS: '{{if eq .DEV "true"}}-tags server -buildvcs=false{{else}}-tags server,production -trimpath -buildvcs=false -ldflags="-s -w -X myapp2/internal/buildinfo.Version={{.APP_VERSION | default "1.0.0"}} -X myapp2/internal/buildinfo.IsDev=false"{{end}}'
+    env:
+      CGO_ENABLED: "0"
 
   run:server:
-    summary: Builds and runs the application in server mode
-    deps:
-      - task: build:server
+    summary: Run the existing standalone Web binary
     cmds:
       - ./{{.BIN_DIR}}/{{.APP_NAME}}-server{{exeExt}}
 

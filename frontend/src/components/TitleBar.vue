@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useWindowControl } from '@/composables'
 import { RectangleIcon, MinusIcon, CloseIcon } from 'tdesign-icons-vue-next'
+import { isDesktop } from '@/environment'
 
 defineProps<{
   title?: string
@@ -13,6 +14,7 @@ const { minimise, toggleMaximise, close } = useWindowControl()
 
 <template>
   <header
+    v-if="isDesktop"
     class="h-[32px] flex items-center justify-between pl-3 shrink-0 bg-[var(--td-bg-color-container)] select-none border-b border-[var(--td-border-level-1-color)]"
     style="--wails-draggable: drag; -webkit-app-region: drag"
   >

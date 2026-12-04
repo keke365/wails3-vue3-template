@@ -1,32 +1,20 @@
 package database
 
 import (
-	"os"
-	"path/filepath"
+	"fmt"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
 	"myapp2/internal/domain"
+	"myapp2/internal/storage"
 )
 
 // InitDB 初始化本地 SQLite 数据库连接并自动迁移结构体
 // 返回 GORM DB 对象供各 Repository 层直接使用
-func InitDB(appName string, log domain.Logger) (*gorm.DB, error) {
-	configDir, err := os.UserConfigDir()
-	if err != nil {
-		configDir = "."
-	}
-
-	// 保证数据库文件夹存在 C:\Users\Admin\AppData\Roaming\MyApp2\data
-	dataDir := filepath.Join(configDir, appName, "data")
-	if err := os.MkdirAll(dataDir, 0755); err != nil {
-		log.Fatalf("创建数据库目录失败: %v", err)
-		return nil, err
-	}
-
-	dbPath := filepath.Join(dataDir, "app_data.db")
+func InitDB(paths storage.Paths, log domain.Logger) (*gorm.DB, error) {
+	dbPath := paths.DatabaseFile
 	log.Infof("正在连接本地 SQLite 数据库: %s", dbPath)
 
 	// 配置 GORM：将 Gorm 自身的日志级别设为 Warn，避免污染你的业务日志
@@ -34,16 +22,21 @@ func InitDB(appName string, log domain.Logger) (*gorm.DB, error) {
 		Logger: logger.Default.LogMode(logger.Warn),
 	})
 	if err != nil {
-		log.Fatalf("连接数据库引擎失败: %v", err)
+		return nil, fmt.Errorf("open database %q: %w", dbPath, err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
 		return nil, err
 	}
+	// One SQLite connection serializes writes from concurrent browser sessions.
+	sqlDB.SetMaxOpenConns(1)
 
 	// 执行自动迁移（Auto Migrate）
 	// Gorm 会自动对比目前的 domain.User, domain.Setting 结构体，如果没有表就建表，缺字段就加字段
 	err = db.AutoMigrate(&domain.User{}, &domain.Setting{})
 	if err != nil {
-		log.Fatalf("数据库结构迁移失败: %v", err)
-		return nil, err
+		_ = sqlDB.Close()
+		return nil, fmt.Errorf("migrate database %q: %w", dbPath, err)
 	}
 
 	log.Info("数据库表结构迁移与加载成功！")

@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { useWindowControl } from '@/composables'
 import { RectangleIcon, MinusIcon, CloseIcon } from 'tdesign-icons-vue-next'
 import { Window } from '@wailsio/runtime'
+import { isDesktop } from '@/environment'
 
 const router = useRouter()
 const route = useRoute()
@@ -36,7 +37,7 @@ const allRoutes = router.options.routes.find((r) => r.path === '/')?.children ||
 // 顶部主菜单
 const topMenuItems = computed(() => {
   return allRoutes
-    .filter((r) => r.meta?.showInMenu && r.meta?.menuSection === 'top')
+    .filter((r) => r.meta?.showInMenu && r.meta?.menuSection === 'top' && (isDesktop || !r.meta?.desktopOnly))
     .map((r) => ({
       value: r.name as string,
       label: t(r.meta?.title as string),
@@ -174,7 +175,7 @@ onUnmounted(() => {
         </div>
 
         <!-- 右侧窗口控制按钮 -->
-        <div class="flex h-full items-stretch" style="-webkit-app-region: no-drag">
+        <div v-if="isDesktop" class="flex h-full items-stretch" style="-webkit-app-region: no-drag">
           <div class="window-control-btn" @click="minimise">
             <MinusIcon size="16" />
           </div>

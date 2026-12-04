@@ -1,5 +1,10 @@
 version: '3'
 
+env:
+  # Let the selected Go toolchain resolve its own compiler and standard library.
+  GOROOT: ''
+  GOTOOLCHAIN: go1.27.4
+
 includes:
   common: ./build/Taskfile.yml
   windows: ./build/windows/Taskfile.yml
@@ -16,6 +21,14 @@ vars:
   APP_VERSION: '{{.APP_VERSION | default "1.0.0"}}'
 
 tasks:
+  build:all:
+    summary: Build desktop and standalone Web production binaries
+    cmds:
+      - task: build:prod
+      - task: build:server
+        vars:
+          DEV: "false"
+
   build:
     summary: Builds the application
     cmds:
@@ -70,7 +83,14 @@ tasks:
   dev:
     summary: Runs the application in development mode
     cmds:
-      - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
+      - go run github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0 dev -config ./build/config.yml -port {{.VITE_PORT}}
+
+  dev:web:
+    summary: Run the Web backend and proxied Vite frontend with hot reload
+    env:
+      TELETOOL_WEB_DEV: "true"
+    cmds:
+      - go run github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0 dev -config ./build/config.web.yml -port {{.VITE_PORT}}
 
   setup:docker:
     summary: Builds Docker image for cross-compilation (~800MB download)

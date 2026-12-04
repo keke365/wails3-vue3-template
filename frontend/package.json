@@ -14,7 +14,7 @@
     "format": "oxfmt src/"
   },
   "dependencies": {
-    "@wailsio/runtime": "latest",
+    "@wailsio/runtime": "3.1.0",
     "lodash-es": "^4.17.23",
     "pinia": "^3.0.4",
     "tdesign-icons-vue-next": "^0.4.2",
@@ -52,6 +52,8 @@
     "vue-tsc": "^3.2.5"
   },
   "engines": {
-    "node": "^20.19.0 || >=22.12.0"
-  }
+    "node": ">=22.13.0",
+    "pnpm": "11.22.0"
+  },
+  "packageManager": "pnpm@11.22.0"
 }

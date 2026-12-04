@@ -1,8 +1,9 @@
 package logger
 
 import (
+	"fmt"
+	"myapp2/internal/storage"
 	"os"
-	"path/filepath"
 
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
@@ -11,21 +12,16 @@ import (
 
 // InitLogger 初始化全局的结构化日志组件 (Zap + Lumberjack)
 // isDev 决定是往控制台输出带有颜色的可读日志，还是纯粹的 JSON 格式
-// appName 用于在本地构建存放日志的目录，比如 "%AppData%/appName/logs"
-func InitLogger(isDev bool, appName string) error {
-	// 1. 获取本地日志保存根路径 (Windows: AppData, Mac: Library/Application Support)
-	// 大型应用绝对不可以把日志和可执行文件放在一起，通常会由于读写权限不足崩溃
-	configDir, err := os.UserConfigDir()
+// paths 由启动入口统一解析，不重新推导用户目录。
+func InitLogger(isDev bool, paths storage.Paths) error {
+	logFilePath := paths.LogFile
+	f, err := os.OpenFile(logFilePath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil {
-		configDir = "." // Fallback 到当前目录
+		return fmt.Errorf("open log file %q: %w", logFilePath, err)
 	}
-
-	// 如：C:\Users\Admin\AppData\Roaming\MyApp2\logs\app.log
-	logFileDir := filepath.Join(configDir, appName, "logs")
-	if err := os.MkdirAll(logFileDir, 0755); err != nil {
+	if err := f.Close(); err != nil {
 		return err
 	}
-	logFilePath := filepath.Join(logFileDir, "app.log")
 
 	// 2. 配置 Lumberjack 轮转日志
 	lumberjackLogger := &lumberjack.Logger{

@@ -3,12 +3,13 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from '../../stores/settings'
 import SettingSection, { type SettingItem } from '@/views/settings/components/SettingSection.vue'
+import { isDesktop } from '@/environment'
 
 const settings = useSettingsStore()
 const { t } = useI18n()
 
 // 通用设置项配置
-const generalItems = computed<SettingItem[]>(() => [
+const generalItems = computed(() => ([
   {
     key: 'language',
     label: t('settings.displayLanguage'),
@@ -43,10 +44,12 @@ const generalItems = computed<SettingItem[]>(() => [
     step: 10,
     suffix: '%',
   },
-])
+] satisfies SettingItem[]).filter((item) => isDesktop || item.key !== 'isAutostart'))
 
 function handleSettingChange(key: string, value: any) {
-  settings.updateSetting(key, value)
+  if (key === 'language' || key === 'isSidebarCollapsed' || key === 'isAutostart' || key === 'zoom') {
+    settings.updateSetting(key, value)
+  }
 }
 </script>
 

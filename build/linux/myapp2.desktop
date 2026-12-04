@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=myapp2
+Exec=myapp2
+Icon=myapp2
+Categories=Development;
+Terminal=false
+Keywords=wails
+Version=1.0
+StartupNotify=false

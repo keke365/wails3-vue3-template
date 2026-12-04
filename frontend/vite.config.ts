@@ -10,10 +10,17 @@ import tailwindcss from '@tailwindcss/vite'
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const isDev = mode === 'development'
+  const webDev = process.env.TELETOOL_WEB_DEV === 'true'
+  const backend = `http://${process.env.WAILS_SERVER_HOST || '127.0.0.1'}:${process.env.WAILS_SERVER_PORT || '8080'}`
 
   return {
     server: {
       host: '127.0.0.1',
+      proxy: webDev ? {
+        '/wails': { target: backend, ws: true },
+        '/api': { target: backend },
+        '/teletool': { target: backend },
+      } : undefined,
     },
     plugins: [
       vue(),

@@ -5,6 +5,7 @@ import TitleBar from '../components/TitleBar.vue'
 import CategorySidebar from '../components/CategorySidebar.vue'
 
 import { PaletteIcon, NotificationIcon } from 'tdesign-icons-vue-next'
+import { isDesktop } from '@/environment'
 
 const route = useRoute()
 const router = useRouter()
@@ -24,7 +25,7 @@ const activeCategory = computed(() => {
 const categories = [
   { id: 'personalization', label: 'settings.personalization', icon: PaletteIcon, path: 'personalization' },
   { id: 'notifications', label: 'settings.notifications', icon: NotificationIcon, path: 'notifications' },
-]
+].filter((category) => isDesktop || category.id !== 'notifications')
 
 function navigateTo(path: string) {
   router.push(`${baseUrl}/${path}`)

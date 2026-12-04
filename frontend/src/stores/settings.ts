@@ -6,6 +6,7 @@ import {
 } from '#/myapp2/internal/binding'
 import { Events } from '@wailsio/runtime'
 import { handleResult } from '@/api/base'
+import { isDesktop, hasNotifications } from '@/environment'
 
 interface SettingsState {
   theme: 'light' | 'dark' | 'auto'
@@ -34,11 +35,9 @@ export const useSettingsStore = defineStore('settings', {
      */
     async init() {
       const remoteRes = await SettingBinding.GetAll()
-      const autostartRes = await SystemBinding.IsAutostartEnabled()
 
       // 静默获取，因为初始化不想弹窗
       const remoteSettings = handleResult<Record<string, string>>(remoteRes, true) || {}
-      const autostart = handleResult<boolean>(autostartRes, true)
 
       if (remoteSettings.theme) this.theme = remoteSettings.theme as any
       if (remoteSettings.language) this.language = remoteSettings.language
@@ -47,17 +46,20 @@ export const useSettingsStore = defineStore('settings', {
       if (remoteSettings.zoom)
         this.zoom = Number(remoteSettings.zoom) || 100
 
-      this.isAutostart = autostart
+      if (isDesktop) {
+        this.isAutostart = handleResult<boolean>(await SystemBinding.IsAutostartEnabled(), true)
+      }
 
-        // 注册跨窗口同步监听器
-        Events.On(SYNC_EVENT, (ev: any) => {
-          const { key, value } = ev.data
-          if ((this.$state as any)[key] === value) return
-          ;(this.$state as any)[key] = value
-        })
+      // 注册跨窗口同步监听器
+      if (isDesktop) Events.On(SYNC_EVENT, (ev: any) => {
+        const { key, value } = ev.data
+        if ((this.$state as any)[key] === value) return
+        ;(this.$state as any)[key] = value
+      })
     },
 
     async updateSetting<K extends keyof SettingsState>(key: K, value: SettingsState[K]) {
+      if (key === 'isAutostart' && !isDesktop) return
       this.$state[key] = value
 
       if (key === 'isAutostart') {
@@ -68,14 +70,14 @@ export const useSettingsStore = defineStore('settings', {
         handleResult(res)
       }
 
-      if (key === 'language') {
+      if (key === 'language' && hasNotifications) {
         // 同步给后端的国际化服务 (逻辑同步，非 UI)
         const res = await NotificationBinding.SetLanguage(value as string)
         handleResult(res)
       }
 
       // 广播变更
-      Events.Emit(SYNC_EVENT, { key, value })
+      if (isDesktop) Events.Emit(SYNC_EVENT, { key, value })
     },
 
   },

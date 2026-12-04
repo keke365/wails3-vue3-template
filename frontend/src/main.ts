@@ -8,6 +8,7 @@ import router from './router'
 import { useSettingsStore } from './stores/settings'
 import i18n from './locales'
 import { WML } from '@wailsio/runtime'
+import { isDesktop } from './environment'
 
 const app = createApp(App)
 
@@ -17,10 +18,10 @@ app.use(i18n)
 app.use(TDesign)
 
 // 启用 Wails 3 特性宏 (如 data-wails-drop)
-WML.Enable()
+if (isDesktop) WML.Enable()
 
 // 初始化加载持久化设置
 const settings = useSettingsStore()
-settings.init()
+settings.init().catch(console.error)
 
 app.mount('#app')
