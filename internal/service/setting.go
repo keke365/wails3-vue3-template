@@ -22,6 +22,6 @@ func (s *SettingService) GetSettings(ctx context.Context) (map[string]string, er
 
 // SaveSetting 异步或即时保存单个设置项
 func (s *SettingService) SaveSetting(ctx context.Context, key, value string) error {
-	s.logger.Debugf("正在异步持久化设置项: %s = %s", key, value)
+	s.logger.Debugf("正在持久化设置项: %s", key)
 	return s.repo.Set(ctx, key, value)
 }

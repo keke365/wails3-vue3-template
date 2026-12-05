@@ -27,3 +27,4 @@ endif
 test:
 	go test -tags server ./internal/...
 	cd frontend && corepack pnpm type-check
+	cd frontend && corepack pnpm test:unit

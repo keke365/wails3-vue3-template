@@ -24,9 +24,9 @@ dev_mode:
         GOROOT: ''
         GOTOOLCHAIN: go1.27.4
       type: blocking
-    - cmd: go run github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0 task common:dev:frontend
+    - cmd: corepack pnpm --dir frontend dev
       env: *go_environment
       type: background
-    - cmd: go run github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0 task run:server
+    - cmd: node frontend/scripts/run-host.mjs web
       env: *go_environment
       type: primary

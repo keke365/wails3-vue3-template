@@ -1,87 +1,49 @@
-# 桌面与 Web 开发
+# 开发说明
 
-## 前置依赖
+## 工具链与安装
 
-- Go 工具链固定为 `1.27.4`，与当前环境已安装的工具链一致。
-- Node.js `>=22.13.0`，Corepack，GNU Make；本机和 CI 使用 Node.js `24.11.1`。
-- pnpm 固定为 `11.22.0`，由 `frontend/package.json` 的 `packageManager` 选择。
-- Wails Go 模块和 CLI 均固定为 `v3.1.0`，前端 `@wailsio/runtime` 固定为 `3.1.0`。
-- Linux 桌面构建需要 C 编译器、pkg-config、GTK 4 与 WebKitGTK 6 开发库；运行桌面需要图形会话。Ubuntu 可安装：
-
-  ```sh
-  sudo apt-get install build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
-  ```
-
-- macOS 桌面构建需要 Xcode Command Line Tools；Windows 需要 Go、WebView2 和 GNU Make（例如 Git Bash/MSYS2 中使用）。打包安装器另需 NSIS。
-
-首次安装依赖需要联网。如没有 Corepack，先执行 `npm install --global corepack`。
-Make 会通过 `go run ...@v3.1.0` 调用固定版 Wails，不依赖 PATH 中其他版本；
-也无需单独安装 Task。手动使用 CLI 时安装相同版本：
+前端采用 Vben Admin 官方 Naive 应用固定提交，见 [迁移基线](frontend-migration.md)。已采用 Node **24.12.0**、pnpm **11.22.0**；Node engines 为 `^22.18.0 || ^24.12.0`，旧的 24.11.1 不满足基线。Vue 使用上游 catalog 中稳定的 `3.5.41`，不再覆盖为 beta；精确依赖以锁文件为准。Go/Wails 维持既有版本（`go.mod` 与 Makefile），不随 UI 迁移升级。
 
 ```sh
-env -u GOROOT GOTOOLCHAIN=go1.27.4 go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
-```
-
-Make、Task 和 Wails 开发配置会选择 `go1.27.4`，并清除继承的 `GOROOT`，
-让工具链定位自身的编译器，避免旧系统 Go 与新编译器混用。
-首次使用时 Go 可自动下载指定工具链；直接执行 Go 命令前，也应避免设置指向旧版本的 `GOROOT`。
-前端统一使用 `corepack pnpm`，不要用全局旧 pnpm 重写锁文件。
-`engines.pnpm` 同时限制依赖安装所用的 pnpm 版本。
-文中的 `env -u` 命令适用于 Linux/macOS 或 Git Bash；PowerShell 中先运行
-`Remove-Item Env:GOROOT -ErrorAction SilentlyContinue` 和 `$env:GOTOOLCHAIN='go1.27.4'`，再执行对应 Go 命令。
-
-## 从干净源码构建
-
-在仓库根目录执行：
-
-```sh
-env -u GOROOT GOTOOLCHAIN=go1.27.4 go mod download
+# 使用你的 Node 版本管理器安装 frontend/.node-version 指定版本，例如 fnm：
+fnm install 24.12.0
+fnm use 24.12.0
+npm install --global corepack
+corepack enable
 cd frontend
 corepack pnpm install --frozen-lockfile
-cd ..
-make build
-make test
 ```
 
-构建会自动生成 `frontend/bindings/` 和前端资源，再分别编译桌面与 Web。
-不要手动修改生成的 bindings，也不要把本地旧 bindings 复制进新检出目录。
-Linux/macOS 产物为 `bin/myapp2` 和 `bin/myapp2-server`；Windows 增加 `.exe` 后缀。
-`make build` 构建当前主机平台，不是一次生成所有平台；跨平台发布由 CI 矩阵负责。
+确认 `node --version` 和 `corepack pnpm --version`，也检查 `pnpm --version`，因为工作区子脚本会调用 pnpm。若环境中另有旧 pnpm 或使用不受支持的 SOCKS 代理，修正当前终端 PATH/HTTP 代理配置后再安装；不要通过关闭锁文件校验绕过版本问题。
+
+## 开发与构建
 
 ```sh
-make run           # 运行已有桌面产物
-make run MODE=web  # 运行已有 Web 产物，默认 http://127.0.0.1:8080
+make dev                       # 桌面与 Vite 热更新
+make dev-web                   # Web Go 后端与 Vite
+make dev-web WAILS_VITE_PORT=9246
+make build                     # bin/myapp2 与 bin/myapp2-server（Windows 带 .exe）
+make run                       # 桌面正式产物
+make run MODE=web              # 独立 Web 正式产物
+make test                      # Go 回归、前端类型与单元测试
 ```
 
-这两个 run 命令不重新编译。Web 的页面和静态资源已嵌入产物，只复制对应系统及
-架构的 `myapp2-server` 即可部署；目标服务器不需要源码、Go、Node、GTK 或 Vite。
-Linux Web 构建使用 `CGO_ENABLED=0`。正式部署直接运行二进制，详见
-[部署说明](deployment.md)。
+`WAILS_SERVER_HOST` / `WAILS_SERVER_PORT` 控制真实后端，默认 `127.0.0.1:8080`。Vite 默认 9245，可经 `WAILS_VITE_PORT` 或前端 `--port` 参数调整。开发代理保留 `/wails`（含 WebSocket）、`/api` 和 `/teletool` 路径，不重写路径。`/teletool/environment.js` 在应用加载前提供环境标识。无需 Vben backend-mock 或额外身份服务。`frontend/scripts/run-host.mjs` 等待 Vite 就绪后启动宿主，避免冷启动超出 Wails 默认的 5 秒探测窗口。
 
-## 开发
+在 `frontend/` 执行 `corepack pnpm dev`、`build`、`build:dev`、`type-check`、`test:unit` 均指向单一 Naive 应用。`vitest.config.ts` 发现应用的 `*.test.ts`。核心测试覆盖独立账户、资料与会话生命周期、锁屏、损坏状态、浏览器隔离、旧偏好迁移和模拟 DTO 行为。
 
-```sh
-make dev      # 启动桌面窗口、真实 Go 后端和前端热更新
-make dev-web  # 启动 Web 后端与 Vite；浏览器打开 http://localhost:9245
-```
+绑定生成：根目录执行 `env -u GOROOT GOTOOLCHAIN=go1.27.4 go run github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0 generate bindings --ts -clean=true`（Windows 用对应终端设置环境）。共享前端需要完整桌面绑定集合；不要用 server tag 缩减。应用 `#/*` 指向 `apps/web-naive/src/*`，`@bindings/*` 指向 `frontend/bindings/*`。生成文件只读。应用 Vite 输出到根 `frontend/dist/`，供 Go embed 使用。
 
-两种开发模式都监听 Go 修改并重建后端，Vite 负责前端热更新。
-Web 开发通过同源代理访问真实后端，默认后端在 `127.0.0.1:8080`。
-使用 Ctrl+C 停止开发任务。开发构建会覆盖对应的 `bin/` 产物，部署前重新运行 `make build`。
+## 偏好默认与复制
 
-建议开发时指定独立的数据目录；Linux 桌面可通过 `XDG_CONFIG_HOME` 隔离：
+在 `apps/web-naive/src/preferences.ts` 修改 `overridesPreferences`；完整导航、布局和配色仍可由用户自由调整。生效顺序：**有效设备缓存 > 项目默认 > Vben 默认**。普通发布不更换存储 schema，不按账号创建外观缓存。
 
-```sh
-XDG_CONFIG_HOME=/tmp/teletool-desktop-dev make dev
-TELETOOL_DATA_DIR=/tmp/teletool-web-dev make dev-web
-```
+偏好面板的复制按钮导出静态外观差量。把 JSON 合并到 `defineOverridesPreferences({...})` 后构建发布，才会改变新设备默认值；已有设备仍使用自己的有效缓存，需要在偏好面板恢复默认才采用新默认。扩展缩放位于导出 `custom.zoom`，将其对应到 `preferencesExtension.fields` 的默认值。剪贴板失败会显示可选文本。复制不包含账号、凭据、会话、设备路径或 OS 自启状态。
 
-若要同时开发两个模式，使用不同的 Vite 端口。后端端口也可调整：
+桌面 schema 首次启动读取旧 `theme`、`language`、`isSidebarCollapsed`、`zoom`，仅迁移可识别值；保留旧键。Web 不读取服务器共享外观设置。恢复默认不清账号、资料、登录、自启或真实业务记录。
 
-```sh
-WAILS_VITE_PORT=9246 make dev
-WAILS_VITE_PORT=9245 WAILS_SERVER_PORT=18080 TELETOOL_DATA_DIR=/tmp/teletool-web-dev make dev-web
-```
+## 窗口与页面调试
 
-`make test` 执行无需 GUI 的 Go 存储/HTTP 边界测试及 Vue TypeScript 项目检查。
-完整的人工验证步骤与本次结果见 [验收记录](deployment-acceptance.md)。
+原生能力只在 `src/platform/` 调用，环境由 Go 明确声明。标题栏的拖动区与按钮区分开；标题栏最大化与工具栏全屏独立。测试桌面时使用隔离的系统配置目录（Linux 可设置 `XDG_CONFIG_HOME`），从托盘打开关于窗口检查主题、语言及锁屏同步。退出全屏、最小化恢复和托盘需在真实窗口环境验证。
+
+新页面在 `router/routes/modules/teletool.ts` 注册，搜索直接使用可访问菜单及翻译标题。页面内容用 Naive UI 与现有 form adapter，复用 Vben Layout、Page、图表适配。中英文应用消息位于 `locales/langs/`。加入新的 Iconify 名称时更新 `platform/icons.ts` 本地集合；默认资源不依赖 CDN。

@@ -14,6 +14,13 @@ tasks:
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
+      - "apps/*/package.json"
+      - packages/*/package.json
+      - packages/effects/*/package.json
+      - packages/@core/*/package.json
+      - packages/@core/base/*/package.json
+      - packages/@core/ui-kit/*/package.json
+      - internal/*/package.json
     generates:
       - node_modules
     preconditions:
@@ -27,8 +34,20 @@ tasks:
     summary: Build the frontend project
     dir: frontend
     sources:
-      - "**/*"
-      - exclude: node_modules/**/*
+      - apps/web-naive/src/**/*
+      - apps/web-naive/public/**/*
+      - apps/web-naive/*.ts
+      - apps/web-naive/*.html
+      - apps/web-naive/.env*
+      - packages/*/src/**/*
+      - packages/effects/*/src/**/*
+      - packages/@core/*/src/**/*
+      - packages/@core/base/*/src/**/*
+      - packages/@core/ui-kit/*/src/**/*
+      - internal/*/src/**/*
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - bindings/**/*
     generates:
       - dist/**/*
     deps:
@@ -38,47 +57,11 @@ tasks:
           BUILD_FLAGS:
             ref: .BUILD_FLAGS
     cmds:
-      - npm run {{.BUILD_COMMAND}} -q
+      - corepack pnpm {{.BUILD_COMMAND}}
     env:
       PRODUCTION: '{{if eq .DEV "true"}}false{{else}}true{{end}}'
     vars:
       BUILD_COMMAND: '{{if eq .DEV "true"}}build:dev{{else}}build{{end}}'
-
-
-  frontend:vendor:puppertino:
-    summary: Fetches Puppertino CSS into frontend/public for consistent mobile styling
-    sources:
-      - frontend/public/puppertino/puppertino.css
-    generates:
-      - frontend/public/puppertino/puppertino.css
-    cmds:
-      - |
-        set -euo pipefail
-        mkdir -p frontend/public/puppertino
-        # If bundled Puppertino exists, prefer it. Otherwise, try to fetch, but don't fail build on error.
-        if [ ! -f frontend/public/puppertino/puppertino.css ]; then
-          echo "No bundled Puppertino found. Attempting to fetch from GitHub..."
-          if curl -fsSL https://raw.githubusercontent.com/codedgar/Puppertino/main/dist/css/full.css -o frontend/public/puppertino/puppertino.css; then
-            curl -fsSL https://raw.githubusercontent.com/codedgar/Puppertino/main/LICENSE -o frontend/public/puppertino/LICENSE || true
-            echo "Puppertino CSS downloaded to frontend/public/puppertino/puppertino.css"
-          else
-            echo "Warning: Could not fetch Puppertino CSS. Proceeding without download since template may bundle it."
-          fi
-        else
-          echo "Using bundled Puppertino at frontend/public/puppertino/puppertino.css"
-        fi
-        # Ensure index.html includes Puppertino CSS and button classes
-        INDEX_HTML=frontend/index.html
-        if [ -f "$INDEX_HTML" ]; then
-          if ! grep -q 'href="/puppertino/puppertino.css"' "$INDEX_HTML"; then
-            # Insert Puppertino link tag after style.css link
-            awk '
-              /href="\/style.css"\/?/ && !x { print; print "    <link rel=\"stylesheet\" href=\"/puppertino/puppertino.css\"/>"; x=1; next }1
-            ' "$INDEX_HTML" > "$INDEX_HTML.tmp" && mv "$INDEX_HTML.tmp" "$INDEX_HTML"
-          fi
-          # Replace default .btn with Puppertino primary button classes if present
-          sed -E -i'' 's/class=\"btn\"/class=\"p-btn p-prim-col\"/g' "$INDEX_HTML" || true
-        fi
 
 
   generate:bindings:
@@ -87,10 +70,10 @@ tasks:
     deps:
       - task: go:mod:tidy
     sources:
-      - "**/*.[jt]s"
-      - exclude: frontend/**/*
+      - "*.go"
+      - internal/**/*.go
+      - build/**/*.go
       - frontend/bindings/**/*  # Rerun when switching between dev/production mode causes changes in output
-      - "**/*.go"
       - go.mod
       - go.sum
     generates:
@@ -116,7 +99,7 @@ tasks:
     deps:
       - task: install:frontend:deps
     cmds:
-      - npm run dev -- --port {{.VITE_PORT}} --strictPort
+      - corepack pnpm dev --port {{.VITE_PORT}} --strictPort
 
   update:build-assets:
     summary: Updates the build assets

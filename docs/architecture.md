@@ -1,165 +1,43 @@
-# Wails v3 大型工程化最佳实践架构指南
+# TeleTool 架构
 
-随着业务的增长，桌面应用的需求就不再仅仅是对一段代码进行简单的界面封装，而是涉及到**本地数据持久化（数据库）**、**复杂状态管理（State）**、**本地系统调用交互（OS/Filesystem）**、**日志追踪（Logging）**、**多窗口独立管理**等一系列需求。此时，我们的 Wails 3 架构必须遵循“领域驱动”和“高内聚低耦合”的原则。
+## 运行与分层
 
-下面我将以 Go + Vue 3 的体系为您详细剖析大型工程的最佳实践架构。
+Go / Wails 提供桌面或独立 HTTP 宿主，嵌入同一 `frontend/dist/`。前端为 Vben Admin + Naive UI 的单应用工作区，来源见 [基线](frontend-migration.md)。页面采用 hash 路由；无有效模拟会话先登录，旧用户管理和桌面演示地址进入统一无效路由处理。
 
----
+`apps/web-naive/src/main.ts` 依次初始化运行环境、设备存储、偏好，再由 `bootstrap.ts` 初始化语言、Pinia、身份服务及会话，最后安装路由并挂载。`app.vue` 统一提供 Naive 主题、语言、缩放和全局锁屏。仪表盘、资料、设置与提醒复用 Vben 主布局。
 
-## 一、 整体目录组织结构（The Mega-Structure）
+- `api/` 定义身份、仪表盘与提醒异步契约；`mocks/` 是正式产物也可运行的本地实现。
+- `persistence/device.ts` 定义设备 KV；桌面通过 SettingBinding 使用本机 SQLite，Web 使用浏览器 localStorage。
+- `persistence/preferences.ts` 连接 Vben 状态与存储，按字段持久化、迁移与同步。
+- `platform/` 处理后端环境标识、窗口、全屏、原生语言、自启和本地图标。
+- `packages/` 和 `internal/` 保留实际依赖的上游包；应用定制留在应用层。
 
-对于包含大量业务逻辑的桌面应用，我们不再把代码杂糅在根目录，而是采用标准企业级包结构组织：
+## 三类数据
 
-```text
-my_large_app/
-├── cmd/
-│   └── app/
-│       └── main.go              # 【入口】非常轻量，仅用于组装、启动应用、依赖注入
-├── internal/                    # 【私有核心】业务代码主体，外部无法 import
-│   ├── app/                     # Wails 生命周期管理 (Startup, Shutdown) 和主程序状态
-│   ├── config/                  # 读取和管理本地配置文件（YAML/JSON/TOML）
-│   ├── database/                # SQLite/BoltDB 等本地数据库连接引擎与 ORM 初始化
-│   ├── domain/                  # 【领域模型】核心业务实体模型 (Domain Models) 和接口定义
-│   ├── event/                   # 事件总线定义，所有的 app.Event.Emit() 常量及封装
-│   ├── repository/              # 数据持久层，负责 CRUD 和数据库的具体交互
-│   ├── service/                 # 【业务服务】领域纯业务逻辑，负责将各模块粘合
-│   ├── binding/                 # 【Wails 桥接层】专门暴露给前端的接口，负责接收前端参数并调用 service
-│   └── logger/                  # 结构化日志引擎（如 Zap/Zerolog），输出到本地滚动文件
-├── pkg/                         # 【公共包】可以被其他任何项目复用的纯工具函数 (Utils)
-├── docs/                        # 架构设计文档、API 文档
-└── frontend/                    # 【前端工程】
-    ├── bindings/                # 自动生成的代码 (Auto Generated - 不可编辑)
-    └── src/
-        ├── api/                 # 对 bindings 进行二次封装，提供拦截、防抖、Mock 数据
-        ├── assets/              # 静态资源 (Icon, CSS, Fonts)
-        ├── components/          # 哑组件 / 通用 UI 组件 (TDesign/Tailwind 封装)
-        ├── composables/         # Vue 3 组合式 API (如 useWailsEvent, useWindowHook) 
-        ├── config/              # 前端环境配置
-        ├── i18n/                # 国际化多语言支持
-        ├── layouts/             # 多层次布局结构 (LoginLayout, MainLayout...)
-        ├── router/              # Vue Router 集中管理与路由守卫
-        ├── stores/              # Pinia 状态管理树，按模块拆分 (user, setting, app)
-        ├── types/               # 全局 TypeScript 接口定义
-        ├── utils/               # 前端纯函数工具库
-        └── views/               # 页面级视图组件 / 智能组件
-```
+真实业务用户仍由 Go service/repository/SQLite 管理，后端 CRUD、导出及数据目录隔离不变。移除 UI 示例不移除这些能力。
 
----
+设备偏好命名空间为 `teletool-{desktop|web}-{dev|prod}-v1`，键前缀 `appearance:`。账号共用同一设备外观。`appearance:preferences:<字段路径>` 和 `appearance:preferences-custom:zoom` 分别存储 Vben 外观及缩放；无账户 ID 或每次发布版本。有效缓存优先于项目默认，新增字段使用默认。`appearance:migrated` 标识旧桌面设置已处理，旧键继续保留。
 
-## 二、 后端 (Go) 架构拆解与设计模式
+模拟身份使用 `identity:account:*`、`identity:profile:*`、`identity:credential:*` 和 `identity:session`。账号映射、资料、带盐 PBKDF2-SHA256 校验值与会话分离。纯 JS 哈希支持内网 HTTP；不把明文密码放入资料、日志或偏好导出。这里仅是本地模拟流程，不提供服务端认证或权限隔离。
 
-### 1. 隔离 Wails 层与业务层 (MVC / 三层架构)
-将前端可以直接调用的方法（`binding` 目录）与真正的业务逻辑（`service` 目录）完全隔离开来。
+注册持久保存，演示账号缺失时才播种。刷新和重开恢复有效会话；失效账户引用或损坏会话退回登录。锁屏使用独立密码，在全局根组件阻止所有页面内容，刷新和独立窗口继续锁定。退出先清持久会话，再清账户页面缓存与路由状态；保留注册账户、资料和外观。
 
-*   **`domain`**: 定义业务对象。例えば `type User struct { ID int; Name string }`。
-*   **`repository`**: 定义底层接口，比如 `SaveUser(user User) error`，屏蔽了 SQLite/文件系统 的底层实现细节。
-*   **`service`**: 纯粹的业务处理。不引入 Wails SDK 依赖包，也不依赖具体的表现层。
-*   **`binding` (控制器)**: 这是我们在 `main.go` 中真正注册给 Wails Application 的服务。它只负责接收参数、参数校验，并调用 `service` 处理，最后返回结果。这样即使有朝一日你需要把核心业务做成 Web 服务或者命令行，你的 `service` 和 `domain` 都不需要改代码。
+## 跨窗口与平台
 
-### 2. 生命周期与依赖注入控制
-大型应用需要在启动阶段做很多事。在 `internal/app/app.go` 里，构建统一跨层管理的结构体：
+桌面 `teletool:device-change` 事件包含键、值、origin 和 updateId；接收方仅合并更新，不再次广播。偏好以字段键保存，避免两窗口的整份旧快照相互覆盖。语言另外通知原生服务与托盘。Web 不向服务器设置接口写外观或模拟身份。
 
-```go
-package app
+开机自启直接查询和更新 OS，失败时显示最后确认的实际状态，不在外观复制/重置范围。标题栏调用原生最小化、最大化/还原与隐藏；工具栏全屏通过注入适配使用桌面全屏或浏览器 Fullscreen API，监听退出与窗口变化。主窗口隐藏后托盘可恢复，退出登录不退出进程。
 
-import (
-    "context"
-    "github.com/wailsapp/wails/v3/pkg/application"
-)
+浏览器仍受 `internal/webapp/http.go` 的原生操作拒绝约束。模拟登录只控制前端，不能当成真实 Go 接口授权。Web 导出交给访问端浏览器，不操作服务器桌面。
 
-type Application struct {
-    wailsApp *application.App
-    ctx      context.Context
-}
+## 替换真实 API
 
-// Startup 在 Wails 的 DomReady 之前/之后触发 (具体看注册点)
-// 这里用于：检查环境配置、连接 SQLite 本地数据库、启动后台定时任务等
-func (a *Application) Startup(ctx context.Context) {
-    a.ctx = ctx
-    // 初始化 logger 等...
-}
+以 `api/services.ts` 为身份注入点，实现 `IdentityApi` 的注册、登录、恢复、资料、保存、锁屏、解锁和退出。替换本地实现时同时在服务器补充真实认证与授权；保留页面契约并决定真实会话迁移策略，不把本地演示凭据传作服务端安全证明。
 
-// Shutdown 优雅停机
-func (a *Application) Shutdown(ctx context.Context) {
-    // 在此处安全关闭数据库连接池、释放文件锁、通知后台协程退出等
-}
-```
+Dashboard 的 `load()` 返回统计、趋势和动态 DTO；Notification 提供 list/read/remove/clear。当前固定模拟数据可复现，页面有加载、空和失败状态。图表使用 Vben ECharts 适配监听主题和容器尺寸，页面更新翻译与主色。提醒为界面模拟，未连接 OS 推送；查看全部进入有效列表页。
 
-### 3. 规范化事件派发 (Event Bus)
-对于大型项目，不要在代码各处随意硬编码字符串（如 `"time"` 或 `"user-login"`）。
-在 `internal/event/keys.go` 中统一定义事件名，甚至可以将 Emit 函数直接封装在 event 包内：
-```go
-const (
-    EventUserLoginSuccess = "event:user:login_success"
-    EventSystemFileLoaded = "event:system:file_loaded"
-)
-```
-这可有效避免拼写错误并为未来代码重构提供巨大便利。
+## 与上游的有限适配
 
----
+偏好包增加可选 storage（getItem/setItem/removeItem）入口，默认仍用上游 StorageManager。锁屏 store 增加异步凭据适配，并由本地身份 API 负责持久状态；不使用上游明文锁密码缓存。全屏控件接受注入的平台操作；偏好导出过滤运行时字段、支持手动复制，重置只影响外观。应用 Naive provider 与离散弹层以同一 `isDark` / locale 驱动。
 
-## 三、 前端 (Vue 3) 大型应用实战指南
-
-### 1. 二次封装生成的 Wails Bindings（API 层隔离）
-在大型开发团队中，往往后端还没写好，前端需要先行开发。如果组件直接拉取 `bindings` 里的对象，将很难接入 Mock。建议将 API 单独抽出便于拦截与异常统一处理：
-```typescript
-// src/api/user.ts
-import { UserBinding } from '../../bindings/myapp2/internal/binding'
-import { MessagePlugin } from 'tdesign-vue-next'
-
-export async function getUserProfile(id: number) {
-  try {
-    // 调用生成的 Wails API
-    const res = await UserBinding.GetProfile(id);
-    return res;
-  } catch (error) {
-    // 统一捕获处理系统错误，对接全局交互组件
-    MessagePlugin.error(`获取资料失败: ${error}`);
-    throw error;
-  }
-}
-```
-
-### 2. 拥抱 Vue 3 Composables (组合式 API) 管理事件流
-Wails 具有庞大的本地通信特性（如本地文件处理进度条事件推送等）。直接写死极其容易导致事件内存泄漏。编写可复用的 `hook` 可以利用 Vue 的生命周期自动帮你扫尾：
-
-```typescript
-// src/composables/useWailsEvent.ts
-import { onMounted, onUnmounted } from 'vue'
-import { Events } from '@wailsio/runtime'
-
-/**
- * 自动管理 Wails 后端事件生命周期的 hook
- */
-export function useWailsEvent(eventName: string, callback: (...args: any[]) => void) {
-  onMounted(() => {
-    Events.On(eventName, callback)
-  })
-  
-  onUnmounted(() => {
-    // 注意：具体需调用 Wails 的 Events.Off 或者注销当前特定回调，避免卸载全部
-    Events.Off(eventName) 
-  })
-}
-```
-然后在组件中引入极为优雅：`useWailsEvent('event:system:file_loaded', handler)`
-
-### 3. 多窗口独立路由支持架构
-在大型应用中（例如微信客户端的主面板和独立的独立图片查看器），需要多窗口协作。前端 `router` 建议配置不同布局的独立入口路径：
-*   `/` -> MainWindowLayout (带有侧边栏和常规拖拽条)
-*   `/viewer` -> ImageViewerLayout (只有关闭按钮，没有侧边栏)
-*   `/settings` -> SettingsModalLayout (纯白底，固定大小和无边框布局)
-
-后端 Go 代码中，通过创建不同的 Wails Window Options 指向不同的起始 URL：
-`app.Window.NewWithOptions(..., URL: "/viewer")`。
-
----
-
-## 四、 其他不可忽视的工程化刚需特征
-
-1. **结构化本地日志持久化引擎**
-   大型程序**极易**因为用户本地差异化的 OS 环境（权限、缺包、杀毒软件）导致不可预知的崩溃。**必须**引入像 `zap`，并集成 `lumberjack` 进行日志切割（Rolling log，防止几十MB卡死），把所有的 `fmt.Println` 替换为 `logger.Info`。日志通常保存在 Windows 的 `AppData` 隐藏目录下。
-2. **多环境管理逻辑 (跨环境编译隔离)**
-   开发阶段和生产包的环境通常不同（如本地 DevTools 日志开关状态等）。在 Go 里面使用 `//go:build dev` 和 `//go:build prod` 的 build tags 来执行条件编译；前端配合 Vite 的 `.env.development` 分开环境变量及功能。
-3. **Panic 恢复与自动崩溃上报**
-   桌面应用在 Go 产生的核心 Panic 会直接彻底闪退。应该利用 `recover()` 拦截 Panic，并使用一个带有弹窗提示的 Dialog (通过 Wails 包内部的原生弹窗控件)，提醒用户发生异常并将崩溃 Callstack 附带写入本地日志，最后安全结束程序。
+默认图标、Logo、头像均随包提供；关闭更新检查、统计脚本、PWA 与演示远端 API。保留 Vben 自身基础 UI，不把所有基础组件重写为 Naive。

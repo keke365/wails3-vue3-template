@@ -8,3 +8,11 @@ frontend/bindings
 frontend/node_modules
 build/linux/appimage/build
 build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
+# Vben workspace outputs
+frontend/**/node_modules/
+frontend/internal/**/dist/
+frontend/**/.turbo/
+frontend/**/tsconfig*.tsbuildinfo
+frontend/packages/**/dist/
+output/playwright/
+.playwright-cli/

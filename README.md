@@ -1,34 +1,30 @@
+# TeleTool
 
-## 数据面板
-显示功能卡片，用户数量，私信成功/失败/待发
-账户数量，营销的折线图，柱状图等趋势图。
+[中文说明](README_zh.md)
 
-## ip池：
-用户可添加http或socks5的代理ip，支持设定代理ip分组，ip与telegram的连通性测试，ip干净度评分，ip有效性检测，ip当前绑定了几个telegram账户，ip测速时间，状态，操作栏(单个重检，编辑，复制，删除)
+One **Vben Admin + Naive UI** frontend for Wails desktop and standalone Web. Includes configurable navigation/layouts, device preferences, Chinese/English, light/dark/system themes, menu search, refresh, fullscreen, notifications, lock screen and profile editing.
 
+The dashboard, identity and notifications use local demo providers. Sign in with `vben`, `admin` or `jack`, password `123456`, or register a persistent local account. Sessions survive refresh/reopening; logout clears the session while keeping accounts and preferences. This is a frontend demo session, not backend authentication or authorization.
 
-另外还要支持账户的批量导入，输入框导入与文件导入
-批量导出，有效导出，批量选择，删除，检测等
+Developers set defaults; users can change layouts and colors. Preferences are shared across accounts on the same device. Desktop state uses local SQLite; Web state belongs to the visiting browser origin. Business Go data remains independent.
 
+```sh
+make dev                 # Desktop development
+make dev-web             # Web development
+make build               # Desktop and standalone Web binaries
+make run                 # Desktop binary
+make run MODE=web         # Web binary
+make test                # Go regression, frontend types and unit tests
+```
 
-## 账户池
-**账户分组：**用户可增删改账户分组，默认未分组，用户添加到账户可以指定分组。
-批量导入，支持导入session，json，短信登录，扫码登录，每个账户都可以设置对应的代理ip后再进行登录操作。
+Use Node 24.12.0 and pnpm 11.22.0. See [development](docs/development.md) for platform prerequisites, workspace installation, generated bindings and proxy ports. Source lives in `frontend/apps/web-naive`, shared packages in `frontend/packages` and `frontend/internal`; the build emits `frontend/dist` for Go embedding.
 
-账户导出，导出支持导出session，json，显示验证码等
-**用户管理**
-用户管理方式支持表格卡片，显示的字段有，手机号，usernam,nickname,在线状态，导入日期，好友数，群数，频道数，账户是否双向，存活天数，代理ip-id(支持点击表格使用搜索ip或id更换当前用户绑定的代理ip)，操作列（刷新，编辑，导出，删除）
+Desktop retains its native title bar, tray, about window and OS autostart. Old user-management and native-demo pages are removed; Go CRUD, persistent data, export and the Web native-operation guard remain available.
 
-**批量设置**
-支持分组选定，一次性设定几十或几百个或全部账户的信息，比如姓，名，username(可配置标签比如{num1-3}{str3-5}{num3}等，避免用户名都相同),简介，头像，分组，
-每日可发布私信消息数，每日可邀请人入群数，每日可加群数等。
+- [Frontend guide](frontend/README.md)
+- [Architecture](docs/architecture.md)
+- [Deployment](docs/deployment.md)
+- [Acceptance and screenshots](docs/deployment-acceptance.md)
+- [Migration baseline](docs/frontend-migration.md)
 
-
-## 设置功能
-可设置默认的每个用户每日可发私信数量，邀请人数量，群发数量，加群数量等。
-
-## 机器人
-机器人需要后端服务搭配，还没考虑好设计什么，可以给我参考方案。
-
-## 其它功能
-还有消息监听，消息群发，拉人入群，账户转换，2fa管理等功能，但是这些功能考虑使用模块化或插件化开发，所以需要先给我把公共功能开发好，提供模块化或插件化开发方案，方便后续其它模块的快速接入。
+Upstream source and MIT license are recorded in `frontend/Vben-UPSTREAM.md` and `frontend/Vben-LICENSE`. Historical records retain their original context.
